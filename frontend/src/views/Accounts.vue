@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Play, FileText, Edit2, Trash2, Plus, QrCode, Phone, Zap, MonitorSmartphone, MessageCircle, CheckCircle2, Search, Shield } from 'lucide-vue-next'
-import { listAccounts, deleteAccount, checkAccountsStatus } from '../lib/api'
+import { Play, FileText, Edit2, Trash2, Plus, QrCode, Phone, Zap, MonitorSmartphone, MessageCircle, CheckCircle2, Search } from 'lucide-vue-next'
+import { listAccounts, deleteAccount, checkAccountsStatus, getDmAutoBlockConfig, setDmAutoBlockEnabled } from '../lib/api'
 import { useI18n } from '../composables/useI18n'
 import { useToast } from '../composables/useToast'
 import { useConfirm } from '../composables/useConfirm'
@@ -13,7 +13,6 @@ import AddAccountModal from '../components/accounts/AddAccountModal.vue'
 import EditAccountModal from '../components/accounts/EditAccountModal.vue'
 import DeviceManagerModal from '../components/accounts/DeviceManagerModal.vue'
 import OfficialMessagesModal from '../components/accounts/OfficialMessagesModal.vue'
-import DmAutoBlockModal from '../components/accounts/DmAutoBlockModal.vue'
 import PageRetry from '../components/PageRetry.vue'
 import { devLog } from '../lib/devLog'
 
@@ -34,8 +33,6 @@ const showDeviceModal = ref(false)
 const deviceAccountName = ref('')
 const showOfficialMessagesModal = ref(false)
 const officialMessagesAccountName = ref('')
-const showDmAutoBlockModal = ref(false)
-const dmAutoBlockAccountName = ref('')
 const searchQuery = ref('')
 const loadError = ref(false)
 
@@ -83,12 +80,15 @@ const loadAccounts = async () => {
         message: message,
         avatarUrl: '',
         avatarLoaded: false,
+        dmProtectionEnabled: false,
+        dmProtectionLoading: true,
         raw: acc
       }
     })
     // Load avatars with auth token
     for (const acc of accounts.value) {
       loadAvatar(acc)
+      loadDmProtection(acc)
     }
   } catch (e) {
     devLog.error('Failed to fetch accounts', e)
@@ -210,9 +210,37 @@ const openOfficialMessages = (name: string) => {
   showOfficialMessagesModal.value = true
 }
 
-const openDmAutoBlock = (name: string) => {
-  dmAutoBlockAccountName.value = name
-  showDmAutoBlockModal.value = true
+const loadDmProtection = async (acc: AccountUiItem) => {
+  const token = authStore.token || ''
+  if (!token) {
+    acc.dmProtectionLoading = false
+    return
+  }
+  try {
+    const cfg = await getDmAutoBlockConfig(token, acc.name)
+    acc.dmProtectionEnabled = !!cfg.enabled
+  } catch (e) {
+    devLog.error('Failed to load dm protection', e)
+    acc.dmProtectionEnabled = false
+  } finally {
+    acc.dmProtectionLoading = false
+  }
+}
+
+const toggleDmProtection = async (acc: AccountUiItem) => {
+  const token = authStore.token || ''
+  if (!token || acc.dmProtectionLoading) return
+  const next = !acc.dmProtectionEnabled
+  acc.dmProtectionLoading = true
+  try {
+    const cfg = await setDmAutoBlockEnabled(token, acc.name, next)
+    acc.dmProtectionEnabled = !!cfg.enabled
+    toast.success(next ? t('accounts.dmProtectionOn') : t('accounts.dmProtectionOff'))
+  } catch (e) {
+    toast.error(getLocalizedErrorMessage(e, t, t('accounts.dmProtectionFailed')))
+  } finally {
+    acc.dmProtectionLoading = false
+  }
 }
 
 const handleRelogin = (name: string) => {
@@ -359,16 +387,34 @@ const goTasks = (name: string) => {
         </div>
       </div>
 
+      <!-- 私聊防骚扰：仅开关 -->
+      <div class="mt-3 flex items-center justify-between gap-2 rounded-sm border border-gray-100 dark:border-gray-800/50 px-2.5 py-2">
+        <div class="min-w-0">
+          <div class="text-xs text-gray-800 dark:text-gray-200 truncate">{{ t('accounts.dmProtection') }}</div>
+          <div class="text-[10px] text-gray-400 truncate">{{ t('accounts.dmProtectionHint') }}</div>
+        </div>
+        <button
+          type="button"
+          class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50"
+          :class="acc.dmProtectionEnabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'"
+          :disabled="acc.dmProtectionLoading"
+          :aria-pressed="acc.dmProtectionEnabled"
+          :title="t('accounts.dmProtection')"
+          @click="toggleDmProtection(acc)"
+        >
+          <span
+            class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition"
+            :class="acc.dmProtectionEnabled ? 'translate-x-4' : 'translate-x-0.5'"
+          />
+        </button>
+      </div>
+
       <!-- Actions -->
-      <div class="mt-auto pt-3 border-t border-gray-100 dark:border-gray-800/40 grid grid-cols-8 gap-0.5">
+      <div class="mt-auto pt-3 border-t border-gray-100 dark:border-gray-800/40 grid grid-cols-7 gap-0.5">
         <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors disabled:opacity-50" :disabled="checkingAccount === acc.name" :title="t('accounts.checkStatus')" @click="handleCheck(acc.name)">
           <span v-if="checkingAccount === acc.name" class="ui-spinner !w-3.5 !h-3.5 !border-2" />
           <Play v-else class="w-3.5 h-3.5" />
           <span class="text-[10px]">{{ t('accounts.check') }}</span>
-        </button>
-        <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors" title="私聊防骚扰" @click="openDmAutoBlock(acc.name)">
-          <Shield class="w-3.5 h-3.5" />
-          <span class="text-[10px]">防骚扰</span>
         </button>
         <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors" :title="t('accounts.viewTasks')" @click="goTasks(acc.name)">
           <Zap class="w-3.5 h-3.5" />
@@ -429,6 +475,5 @@ const goTasks = (name: string) => {
     <EditAccountModal v-if="editingAccount" :isOpen="showEditModal" :account="editingAccount" @close="showEditModal = false" @success="loadAccounts" @relogin="handleRelogin" />
     <DeviceManagerModal :isOpen="showDeviceModal" :accountName="deviceAccountName" @close="showDeviceModal = false" />
     <OfficialMessagesModal :isOpen="showOfficialMessagesModal" :accountName="officialMessagesAccountName" @close="showOfficialMessagesModal = false" />
-    <DmAutoBlockModal :open="showDmAutoBlockModal" :account-name="dmAutoBlockAccountName" @close="showDmAutoBlockModal = false" />
   </div>
 </template>

@@ -29,10 +29,12 @@ def test_store_config_and_records(tmp_path, monkeypatch):
         },
     )
     assert row["id"]
-    listed = store.list_records("acc1")
+    listed, total = store.list_records("acc1", limit=10, offset=0)
+    assert total == 1
     assert listed[0]["user_id"] == 9
 
     n = store.mark_unblocked("acc1", 9)
     assert n == 1
-    listed2 = store.list_records("acc1")
+    listed2, total2 = store.list_records("acc1")
+    assert total2 == 1
     assert listed2[0]["unblocked"] is True

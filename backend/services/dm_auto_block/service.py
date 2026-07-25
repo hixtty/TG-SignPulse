@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from backend.core.config import get_settings
 from backend.services.dm_auto_block import store
+from backend.services.dm_auto_block.labels import decorate_record
 from backend.services.dm_auto_block.rules import (
     EvaluateInput,
     evaluate,
@@ -77,8 +78,24 @@ class DmAutoBlockService:
                 cleaned.append(entry)
         return store.set_account_config(account_name, enabled, cleaned)
 
-    def list_records(self, account_name: str, limit: int = 200) -> List[Dict[str, Any]]:
-        return store.list_records(account_name, limit=limit)
+    def list_records(
+        self, account_name: str, limit: int = 50, offset: int = 0
+    ) -> Dict[str, Any]:
+        rows, total = store.list_records(account_name, limit=limit, offset=offset)
+        return {
+            "records": [decorate_record(r) for r in rows],
+            "total": total,
+            "limit": max(1, min(int(limit), 200)),
+            "offset": max(0, int(offset)),
+        }
+
+    def set_enabled(self, account_name: str, enabled: bool) -> Dict[str, Any]:
+        cfg = store.get_account_config(account_name)
+        return store.set_account_config(
+            account_name,
+            enabled=bool(enabled),
+            whitelist=list(cfg.get("whitelist") or []),
+        )
 
     async def _open_client(self, account_name: str):
         from backend.services.config import get_config_service

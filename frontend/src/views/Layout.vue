@@ -16,6 +16,7 @@ import {
   Sun,
   Menu,
   X,
+  Shield,
 } from 'lucide-vue-next'
 import { useTheme } from '../composables/useTheme'
 import { useI18n } from '../composables/useI18n'
@@ -81,6 +82,7 @@ onUnmounted(() => {
 const navigation = [
   { id: 'dashboard', name: 'dashboard', icon: LayoutDashboard, labelKey: 'nav.dashboard' },
   { id: 'accounts', name: 'accounts', icon: Users, labelKey: 'nav.accounts' },
+  { id: 'anti-harassment', name: 'anti-harassment', icon: Shield, labelKey: 'nav.antiHarassment' },
   { id: 'tasks', name: 'tasks', icon: Zap, labelKey: 'nav.tasks' },
   { id: 'logs', name: 'logs', icon: Terminal, labelKey: 'nav.logs' },
   { id: 'settings', name: 'settings', icon: Settings, labelKey: 'nav.settings' },

@@ -344,9 +344,31 @@ export const updateDmAutoBlockConfig = (
     token
   );
 
-export const listDmAutoBlockRecords = (token: string, accountName: string, limit = 200) =>
-  request<{ account_name: string; records: Record<string, unknown>[]; total: number }>(
-    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/records?limit=${encodeURIComponent(String(limit))}`,
+export const setDmAutoBlockEnabled = (
+  token: string,
+  accountName: string,
+  enabled: boolean
+) =>
+  request<{ account_name: string; enabled: boolean; whitelist: DmWhitelistItem[] }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/enabled`,
+    { method: "PATCH", body: JSON.stringify({ enabled }) },
+    token
+  );
+
+export const listDmAutoBlockRecords = (
+  token: string,
+  accountName: string,
+  limit = 20,
+  offset = 0
+) =>
+  request<{
+    account_name: string;
+    records: Record<string, unknown>[];
+    total: number;
+    limit: number;
+    offset: number;
+  }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/records?limit=${encodeURIComponent(String(limit))}&offset=${encodeURIComponent(String(offset))}`,
     {},
     token
   );
@@ -363,7 +385,12 @@ export const unblockDmUser = (
   accountName: string,
   data: { user_id: number; add_whitelist?: boolean }
 ) =>
-  request<{ success: boolean; user_id: number; add_whitelist: boolean; config: { enabled: boolean; whitelist: DmWhitelistItem[] } }>(
+  request<{
+    success: boolean;
+    user_id: number;
+    add_whitelist: boolean;
+    config: { enabled: boolean; whitelist: DmWhitelistItem[] };
+  }>(
     `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/unblock`,
     { method: "POST", body: JSON.stringify(data) },
     token

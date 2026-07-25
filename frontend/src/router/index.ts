@@ -13,6 +13,7 @@ const router = createRouter({
       children: [
         { path: 'dashboard', name: 'dashboard', component: () => import('../views/Dashboard.vue') },
         { path: 'accounts', name: 'accounts', component: () => import('../views/Accounts.vue') },
+        { path: 'anti-harassment', name: 'anti-harassment', component: () => import('../views/AntiHarassment.vue') },
         { path: 'tasks', name: 'tasks', component: () => import('../views/Tasks.vue') },
         { path: 'logs', name: 'logs', component: () => import('../views/Logs.vue') },
         { path: 'settings', name: 'settings', component: () => import('../views/Settings.vue') }

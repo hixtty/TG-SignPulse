@@ -63,6 +63,8 @@ export interface AccountUiItem {
   message: string;
   avatarUrl: string;
   avatarLoaded: boolean;
+  dmProtectionEnabled: boolean;
+  dmProtectionLoading: boolean;
   raw: import('./api').AccountInfo;
 }
 

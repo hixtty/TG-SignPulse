@@ -25,6 +25,10 @@ class DmConfigUpdate(BaseModel):
     whitelist: List[WhitelistItem] = Field(default_factory=list)
 
 
+class DmEnabledUpdate(BaseModel):
+    enabled: bool
+
+
 class UnblockRequest(BaseModel):
     user_id: int
     add_whitelist: bool = False
@@ -62,16 +66,34 @@ async def update_dm_auto_block_config(
     return {"account_name": account_name, **cfg}
 
 
+@router.patch("/{account_name}/dm-auto-block/enabled")
+async def patch_dm_auto_block_enabled(
+    account_name: str,
+    body: DmEnabledUpdate,
+    _user: User = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """仅切换启用状态，保留白名单。"""
+    _ensure_account(account_name)
+    service = get_dm_auto_block_service()
+    cfg = service.set_enabled(account_name, body.enabled)
+    await service.restart()
+    return {"account_name": account_name, **cfg}
+
+
 @router.get("/{account_name}/dm-auto-block/records")
 async def list_dm_auto_block_records(
     account_name: str,
-    limit: int = 200,
+    limit: int = 20,
+    offset: int = 0,
     _user: User = Depends(get_current_user),
 ) -> Dict[str, Any]:
     _ensure_account(account_name)
-    limit = max(1, min(limit, 1000))
-    records = get_dm_auto_block_service().list_records(account_name, limit=limit)
-    return {"account_name": account_name, "records": records, "total": len(records)}
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    payload = get_dm_auto_block_service().list_records(
+        account_name, limit=limit, offset=offset
+    )
+    return {"account_name": account_name, **payload}
 
 
 @router.get("/{account_name}/dm-auto-block/tg-blocked")

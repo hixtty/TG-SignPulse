@@ -93,14 +93,24 @@ def list_enabled_accounts() -> List[str]:
         return sorted(names)
 
 
-def list_records(account_name: str, limit: int = 200) -> List[Dict[str, Any]]:
+def list_records(
+    account_name: str,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[Dict[str, Any]], int]:
+    """返回 (当前页记录, 总条数)，记录按时间倒序。"""
     with _LOCK:
         data = _read_json(_records_path(account_name), {"records": []})
         records = data.get("records") if isinstance(data, dict) else []
         if not isinstance(records, list):
-            return []
+            return [], 0
         items = [r for r in records if isinstance(r, dict)]
-        return list(reversed(items[-max(1, min(limit, 1000)) :]))
+        ordered = list(reversed(items))
+        total = len(ordered)
+        limit_n = max(1, min(int(limit), 200))
+        offset_n = max(0, int(offset))
+        page = ordered[offset_n : offset_n + limit_n]
+        return page, total
 
 
 def append_record(account_name: str, record: Dict[str, Any]) -> Dict[str, Any]:
