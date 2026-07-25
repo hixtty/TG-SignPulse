@@ -278,11 +278,7 @@ class DmAutoBlockService:
 
     async def restart(self) -> None:
         async with self._lock:
-            from tg_signer.core import (
-                _CLIENT_INSTANCES,
-                close_client_by_name,
-                get_client,  # noqa: F401
-            )
+            from tg_signer.core import _CLIENT_INSTANCES
 
             enabled = store.list_enabled_accounts()
             # only keep accounts that still have session presence via telegram list
