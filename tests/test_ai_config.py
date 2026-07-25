@@ -57,7 +57,7 @@ class TestGetAiConfig:
         assert service.get_ai_config() is None
 
     def test_get_returns_saved_config(self, isolated_env: Path):
-        """保存后能正确读取配置（返回密文）"""
+        """保存后能正确读取配置（返回解密明文，磁盘仍是密文）"""
         service = ConfigService()
         service.save_ai_config(api_key="sk-test-abc", base_url="https://api.test.com", model="gpt-4o")
 
@@ -65,8 +65,23 @@ class TestGetAiConfig:
         assert config is not None
         assert config["base_url"] == "https://api.test.com"
         assert config["model"] == "gpt-4o"
-        # api_key 是密文（Fernet 格式），不是明文
-        assert config["api_key"].startswith("fernet:"), "应为 Fernet 加密格式"
+        assert config["api_key"] == "sk-test-abc", "运行时应返回解密后的明文 Key"
+
+        raw = json.loads((service.workdir / ".openai_config.json").read_text(encoding="utf-8"))
+        assert raw["api_key"].startswith("fernet:"), "磁盘上应为 Fernet 密文"
+
+    def test_save_empty_key_keeps_existing(self, isolated_env: Path):
+        """留空 api_key 时应保留已有密钥，不因往返损坏"""
+        service = ConfigService()
+        service.save_ai_config(api_key="sk-keep-me", base_url="https://a.example", model="m1")
+        assert service.save_ai_config(
+            api_key=None, base_url="https://b.example", model="m2"
+        )
+        config = service.get_ai_config()
+        assert config is not None
+        assert config["api_key"] == "sk-keep-me"
+        assert config["base_url"] == "https://b.example"
+        assert config["model"] == "m2"
 
 
 class TestExportAllConfigs:
@@ -114,14 +129,6 @@ class TestExportAllConfigs:
         assert any("masked" in w.lower() for w in result["warnings"])
         stored = service.get_ai_config()
         assert stored is not None
-        # 解密后应为原密钥
-        from backend.services.config import ConfigService as CS
-
-        # get_ai_config 返回解密后的明文供使用
         assert stored.get("base_url") == "https://api.new.com"
         assert stored.get("model") == "gpt-4o-mini"
-        # api_key 仍是原值（非 MASKED）
-        assert stored.get("api_key") not in {"***MASKED***", None, ""}
-        assert "sk-real" in str(stored.get("api_key") or "") or stored.get(
-            "api_key"
-        )  # 允许 fernet 中间态时仍非 mask
+        assert stored.get("api_key") == "sk-real-key"

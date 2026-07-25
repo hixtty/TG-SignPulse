@@ -557,6 +557,16 @@ class ConfigService:
             return None
 
         api_key = raw.get("api_key", "")
+        if api_key:
+            try:
+                from tg_signer.security import decrypt_secret
+
+                api_key = decrypt_secret(api_key) or ""
+            except Exception as exc:
+                logging.getLogger("backend.config").warning(
+                    "Failed to decrypt AI API key: %s", exc
+                )
+                return None
 
         return {
             "api_key": api_key,
@@ -581,14 +591,16 @@ class ConfigService:
         Returns:
             是否成功保存
         """
-        existing = self.get_ai_config() or {}
-        normalized_api_key = (api_key or "").strip()
-        final_api_key = normalized_api_key or existing.get("api_key", "")
-        if not final_api_key:
-            raise ValueError("API Key 不能为空")
-
         config_file = self._get_ai_config_file()
         existing_raw = self._read_json_file(config_file) or {}
+        normalized_api_key = (api_key or "").strip()
+        # 留空表示不改密钥：直接复用磁盘密文，避免明文往返或重复加密语义混乱
+        if normalized_api_key:
+            final_api_key = normalized_api_key
+        else:
+            final_api_key = str(existing_raw.get("api_key") or "").strip()
+        if not final_api_key:
+            raise ValueError("API Key 不能为空")
 
         # 使用 Fernet 加密，但存储为 api_key 字段以兼容 OpenAIConfigManager
         try:
