@@ -15,7 +15,7 @@
 
 | 环境 | 镜像 |
 |------|------|
-| 生产 | `ghcr.io/tohka0x01/tg-signpulse:latest` 或 `ghcr.io/tohka0x01/tg-signpulse:v2.1.0` |
+| 生产 | `ghcr.io/tohka0x01/tg-signpulse:latest` 或 `ghcr.io/tohka0x01/tg-signpulse:v2.2.0` |
 | 测试 | `ghcr.io/tohka0x01/tg-signpulse:test-main` |
 
 ## 3. 最小启动

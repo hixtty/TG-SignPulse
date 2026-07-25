@@ -324,6 +324,51 @@ export const terminateAccountDevice = (token: string, accountName: string, authH
 export const listAccountOfficialMessages = (token: string, accountName: string, limit = 20) =>
   request<{ messages: OfficialMessageInfo[]; total: number }>(`/accounts/${encodeURIComponent(accountName)}/official-messages?limit=${encodeURIComponent(String(limit))}`, {}, token);
 
+export type DmWhitelistItem = { user_id?: number | null; username?: string | null };
+
+export const getDmAutoBlockConfig = (token: string, accountName: string) =>
+  request<{ account_name: string; enabled: boolean; whitelist: DmWhitelistItem[] }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block`,
+    {},
+    token
+  );
+
+export const updateDmAutoBlockConfig = (
+  token: string,
+  accountName: string,
+  data: { enabled: boolean; whitelist: DmWhitelistItem[] }
+) =>
+  request<{ account_name: string; enabled: boolean; whitelist: DmWhitelistItem[] }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block`,
+    { method: "PUT", body: JSON.stringify(data) },
+    token
+  );
+
+export const listDmAutoBlockRecords = (token: string, accountName: string, limit = 200) =>
+  request<{ account_name: string; records: Record<string, unknown>[]; total: number }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/records?limit=${encodeURIComponent(String(limit))}`,
+    {},
+    token
+  );
+
+export const listTgBlockedUsers = (token: string, accountName: string, limit = 200) =>
+  request<{ account_name: string; users: Record<string, unknown>[]; total: number }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/tg-blocked?limit=${encodeURIComponent(String(limit))}`,
+    {},
+    token
+  );
+
+export const unblockDmUser = (
+  token: string,
+  accountName: string,
+  data: { user_id: number; add_whitelist?: boolean }
+) =>
+  request<{ success: boolean; user_id: number; add_whitelist: boolean; config: { enabled: boolean; whitelist: DmWhitelistItem[] } }>(
+    `/accounts/${encodeURIComponent(accountName)}/dm-auto-block/unblock`,
+    { method: "POST", body: JSON.stringify(data) },
+    token
+  );
+
 export const updateAccount = (
   token: string,
   accountName: string,

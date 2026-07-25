@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Play, FileText, Edit2, Trash2, Plus, QrCode, Phone, Zap, MonitorSmartphone, MessageCircle, CheckCircle2, Search } from 'lucide-vue-next'
+import { Play, FileText, Edit2, Trash2, Plus, QrCode, Phone, Zap, MonitorSmartphone, MessageCircle, CheckCircle2, Search, Shield } from 'lucide-vue-next'
 import { listAccounts, deleteAccount, checkAccountsStatus } from '../lib/api'
 import { useI18n } from '../composables/useI18n'
 import { useToast } from '../composables/useToast'
@@ -13,6 +13,7 @@ import AddAccountModal from '../components/accounts/AddAccountModal.vue'
 import EditAccountModal from '../components/accounts/EditAccountModal.vue'
 import DeviceManagerModal from '../components/accounts/DeviceManagerModal.vue'
 import OfficialMessagesModal from '../components/accounts/OfficialMessagesModal.vue'
+import DmAutoBlockModal from '../components/accounts/DmAutoBlockModal.vue'
 import PageRetry from '../components/PageRetry.vue'
 import { devLog } from '../lib/devLog'
 
@@ -33,6 +34,8 @@ const showDeviceModal = ref(false)
 const deviceAccountName = ref('')
 const showOfficialMessagesModal = ref(false)
 const officialMessagesAccountName = ref('')
+const showDmAutoBlockModal = ref(false)
+const dmAutoBlockAccountName = ref('')
 const searchQuery = ref('')
 const loadError = ref(false)
 
@@ -207,6 +210,11 @@ const openOfficialMessages = (name: string) => {
   showOfficialMessagesModal.value = true
 }
 
+const openDmAutoBlock = (name: string) => {
+  dmAutoBlockAccountName.value = name
+  showDmAutoBlockModal.value = true
+}
+
 const handleRelogin = (name: string) => {
   showEditModal.value = false
   setTimeout(() => {
@@ -318,9 +326,9 @@ const goTasks = (name: string) => {
       <div class="flex justify-between items-start mb-4">
         <div class="flex items-center gap-3 truncate max-w-[70%]">
           <div class="w-10 h-10 shrink-0 bg-gray-50 dark:bg-gray-950 flex items-center justify-center text-xs text-gray-500 font-mono border border-gray-200 dark:border-gray-800/40 overflow-hidden">
-            <img 
-              v-if="acc.avatarUrl" 
-              :src="acc.avatarUrl" 
+            <img
+              v-if="acc.avatarUrl"
+              :src="acc.avatarUrl"
               :alt="acc.name"
               class="w-full h-full object-cover"
             />
@@ -331,7 +339,7 @@ const goTasks = (name: string) => {
             <div class="text-xs text-gray-500 mt-0.5 font-mono truncate" :title="acc.remark || t('accounts.noRemark')">{{ acc.remark || t('accounts.noRemark') }}</div>
           </div>
         </div>
-        
+
         <!-- Status Indicator -->
         <div class="flex items-center gap-2 shrink-0 max-w-[45%]">
           <span
@@ -352,11 +360,15 @@ const goTasks = (name: string) => {
       </div>
 
       <!-- Actions -->
-      <div class="mt-auto pt-3 border-t border-gray-100 dark:border-gray-800/40 grid grid-cols-7 gap-0.5">
+      <div class="mt-auto pt-3 border-t border-gray-100 dark:border-gray-800/40 grid grid-cols-8 gap-0.5">
         <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors disabled:opacity-50" :disabled="checkingAccount === acc.name" :title="t('accounts.checkStatus')" @click="handleCheck(acc.name)">
           <span v-if="checkingAccount === acc.name" class="ui-spinner !w-3.5 !h-3.5 !border-2" />
           <Play v-else class="w-3.5 h-3.5" />
           <span class="text-[10px]">{{ t('accounts.check') }}</span>
+        </button>
+        <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors" title="私聊防骚扰" @click="openDmAutoBlock(acc.name)">
+          <Shield class="w-3.5 h-3.5" />
+          <span class="text-[10px]">防骚扰</span>
         </button>
         <button type="button" class="flex flex-col items-center gap-0.5 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] rounded-sm transition-colors" :title="t('accounts.viewTasks')" @click="goTasks(acc.name)">
           <Zap class="w-3.5 h-3.5" />
@@ -399,8 +411,8 @@ const goTasks = (name: string) => {
           </button>
         </div>
       </transition>
-      
-      <button 
+
+      <button
         type="button"
         class="ui-fab"
         :aria-expanded="showAddMenu"
@@ -417,5 +429,6 @@ const goTasks = (name: string) => {
     <EditAccountModal v-if="editingAccount" :isOpen="showEditModal" :account="editingAccount" @close="showEditModal = false" @success="loadAccounts" @relogin="handleRelogin" />
     <DeviceManagerModal :isOpen="showDeviceModal" :accountName="deviceAccountName" @close="showDeviceModal = false" />
     <OfficialMessagesModal :isOpen="showOfficialMessagesModal" :accountName="officialMessagesAccountName" @close="showOfficialMessagesModal = false" />
+    <DmAutoBlockModal :open="showDmAutoBlockModal" :account-name="dmAutoBlockAccountName" @close="showDmAutoBlockModal = false" />
   </div>
 </template>

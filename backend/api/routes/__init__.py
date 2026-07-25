@@ -5,6 +5,7 @@ from backend.api.routes import (
     auth,
     batch,
     config,
+    dm_auto_block,
     events,
     logs,
     ops,
@@ -17,6 +18,7 @@ router = APIRouter()
 router.include_router(auth.router, prefix="/auth", tags=["auth"])
 router.include_router(user.router, prefix="/user", tags=["user"])
 router.include_router(accounts.router, prefix="/accounts", tags=["accounts"])
+router.include_router(dm_auto_block.router, prefix="/accounts", tags=["dm-auto-block"])
 # 旧版 ORM 任务 API：保留兼容，新功能请使用 /sign-tasks
 router.include_router(tasks.router, prefix="/tasks", tags=["tasks-legacy"])
 router.include_router(sign_tasks_v2.router, prefix="/sign-tasks", tags=["sign-tasks"])
