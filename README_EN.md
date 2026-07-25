@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Telegram Multi-Account Automation Panel</strong><br>
-  Check-ins · Action Workflows · Keyword Monitoring · AI Verification
+  Check-ins · Action Workflows · Keyword Monitoring · DM Anti-Spam · AI Verification
 </p>
 
 <p align="center">
@@ -31,7 +31,8 @@
 
 TG-SignPulse is a Telegram automation panel. Manage multiple accounts, configure automated check-in tasks, and run them on fixed schedules or random time ranges — all from a web UI.
 
-> 🤖 AI-powered: Integrated with OpenAI-compatible APIs for image recognition, math challenges, OCR, and more.
+> 🤖 AI-powered: Integrated with OpenAI-compatible APIs for image recognition, math challenges, OCR, and more.  
+> 🛡️ **NEW** DM anti-spam: per-account toggle that auto-blocks first private messages from non-contacts, with whitelist and protection records.
 
 ---
 
@@ -39,13 +40,27 @@ TG-SignPulse is a Telegram automation panel. Manage multiple accounts, configure
 
 | Area | Capability |
 |------|-----------|
-| **Account Management** | Multi-account login (SMS/QR), proxy, status checks, re-login |
+| **Account Management** | Multi-account login (SMS/QR), proxy, status checks, re-login, **DM protection toggle** |
+| **DM Anti-Spam** | Non-contact + non-bot + first DM → delete chat (self only) and block; whitelist; paginated records & whitelist; unblock / unblock+whitelist |
 | **Task Workflows** | Fixed / random-range / listen-trigger execution modes |
 | **Action Types** | Send text, click button, send dice, AI vision, AI calculate, keyword monitor |
 | **Topic Support** | Send and filter by Telegram group Thread ID |
 | **Keyword Monitoring** | Contains/exact/regex match → Telegram Bot, forward, Bark, custom URL, continue actions |
 | **Notifications** | Task failure, invalid session, login, keyword match alerts |
 | **Operations** | Docker deploy, persistent data, health checks, config import/export |
+
+### DM Anti-Spam (v2.2+)
+
+Per-account always-on protection (default **off**, enable explicitly):
+
+1. **Accounts**: toggle only on each account card  
+2. **Sidebar · Anti-spam**:
+   - **Protection records**: history with Chinese labels, pagination, unblock / unblock+whitelist  
+   - **Whitelist**: manage by `user_id` / `username`, add/remove, pagination  
+3. **Trigger** (all must match): private inbound, non-contact, non-bot, **no prior chat history**, not whitelisted  
+4. **Action**: delete history for self only + block user  
+
+> Uses user session (Application API). Respect FloodWait and platform risk limits; start small and maintain a whitelist.
 
 ---
 
