@@ -118,6 +118,26 @@ _PYDANTIC_V2 = hasattr(BaseModel, "model_validate")
 ConfigT = TypeVar("ConfigT", bound=BaseJSONConfig)
 
 
+async def _collect_async_items(
+    iterator: Any,
+    *,
+    timeout: float,
+    operation: str,
+) -> list[Any]:
+    """Collect an async iterator under a cancellable wall-clock timeout."""
+    effective_timeout = max(float(timeout), 0.1)
+
+    async def collect() -> list[Any]:
+        return [item async for item in iterator]
+
+    try:
+        return await asyncio.wait_for(collect(), timeout=effective_timeout)
+    except asyncio.TimeoutError as exc:
+        raise TimeoutError(
+            f"{operation} 超过 {effective_timeout:g} 秒"
+        ) from exc
+
+
 class BaseUserWorker(Generic[ConfigT]):
     _workdir = "."
     _tasks_dir = "tasks"
@@ -339,6 +359,25 @@ class BaseUserWorker(Generic[ConfigT]):
         ) as fp:
             fp.write(str(user))
 
+    async def _get_recent_history(
+        self,
+        chat_id: Union[int, str],
+        *,
+        limit: int,
+        operation: str,
+        remaining_timeout: Optional[float] = None,
+    ) -> list[Message]:
+        timeout = _read_positive_float_env(
+            "SIGN_TASK_HISTORY_FETCH_TIMEOUT", 5.0, 0.1
+        )
+        if remaining_timeout is not None:
+            timeout = min(timeout, max(float(remaining_timeout), 0.1))
+        return await _collect_async_items(
+            self.app.get_chat_history(chat_id, limit=limit),
+            timeout=timeout,
+            operation=operation,
+        )
+
     async def login(self, num_of_dialogs=20, print_chat=True):
         self.log("开始登录...")
         app = self.app
@@ -347,7 +386,15 @@ class BaseUserWorker(Generic[ConfigT]):
             self.set_me(me)
             latest_chats = []
             try:
-                async for dialog in app.get_dialogs(num_of_dialogs):
+                dialog_timeout = _read_positive_float_env(
+                    "SIGN_TASK_DIALOG_FETCH_TIMEOUT", 30.0, 0.1
+                )
+                dialogs = await _collect_async_items(
+                    app.get_dialogs(num_of_dialogs),
+                    timeout=dialog_timeout,
+                    operation="读取 Telegram 对话列表",
+                )
+                for dialog in dialogs:
                     try:
                         chat = getattr(dialog, "chat", None)
                         if chat is None:
@@ -1588,6 +1635,7 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
         chat: SignChatV3,
         *,
         history_limit: int,
+        remaining_timeout: Optional[float] = None,
     ) -> dict[int, tuple]:
         state: dict[int, tuple] = {}
         messages_dict = self.context.chat_messages.get(chat.chat_id) or {}
@@ -1597,10 +1645,13 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             state[message.id] = self._message_state_marker(message)
 
         try:
-            async for message in self.app.get_chat_history(
+            history_messages = await self._get_recent_history(
                 chat.chat_id,
                 limit=history_limit,
-            ):
+                operation="读取点击前消息状态",
+                remaining_timeout=remaining_timeout,
+            )
+            for message in history_messages:
                 if not self._message_matches_chat_thread(message, chat):
                     continue
                 state[message.id] = self._message_state_marker(message)
@@ -1622,6 +1673,7 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             current_state = await self._chat_state_snapshot(
                 chat,
                 history_limit=history_limit,
+                remaining_timeout=deadline - time.perf_counter(),
             )
             for message_id, marker in current_state.items():
                 if before_state.get(message_id) != marker:
@@ -1714,10 +1766,12 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                 return True
 
         try:
-            async for message in self.app.get_chat_history(
+            history_messages = await self._get_recent_history(
                 chat.chat_id,
                 limit=history_limit,
-            ):
+                operation="检查下一步动作候选消息",
+            )
+            for message in history_messages:
                 if self._message_matches_chat_thread(message, chat) and (
                     self._message_supports_next_action(action, message)
                 ):
@@ -1741,6 +1795,7 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             current_state = await self._chat_state_snapshot(
                 chat,
                 history_limit=history_limit,
+                remaining_timeout=deadline - time.perf_counter(),
             )
             changed_ids = {
                 message_id
@@ -1758,10 +1813,13 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                     return True
 
             try:
-                async for message in self.app.get_chat_history(
+                history_messages = await self._get_recent_history(
                     chat.chat_id,
                     limit=history_limit,
-                ):
+                    operation="检查变化后的下一步动作候选消息",
+                    remaining_timeout=deadline - time.perf_counter(),
+                )
+                for message in history_messages:
                     if (
                         self._message_matches_chat_thread(message, chat)
                         and getattr(message, "id", None) in changed_ids
@@ -2008,10 +2066,12 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                 self._log_received_target_message(message, prefix="收到回复")
                 return True
         try:
-            async for message in self.app.get_chat_history(
+            history_messages = await self._get_recent_history(
                 chat.chat_id,
                 limit=history_limit,
-            ):
+                operation="检查今日签到完成状态",
+            )
+            for message in history_messages:
                 if not self._message_matches_chat_thread(message, chat):
                     continue
                 # 只检查 bot 发送的消息
@@ -2051,6 +2111,7 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             current_state = await self._chat_state_snapshot(
                 chat,
                 history_limit=history_limit,
+                remaining_timeout=deadline - time.perf_counter(),
             )
             changed_ids = {
                 message_id
@@ -2070,10 +2131,13 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                     return True
 
             try:
-                async for message in self.app.get_chat_history(
+                history_messages = await self._get_recent_history(
                     chat.chat_id,
                     limit=history_limit,
-                ):
+                    operation="检查最终成功消息",
+                    remaining_timeout=deadline - time.perf_counter(),
+                )
+                for message in history_messages:
                     if (
                         self._message_matches_chat_thread(message, chat)
                         and getattr(message, "id", None) in changed_ids
@@ -2520,10 +2584,12 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
 
         history_limit = _read_positive_int_env("SIGN_TASK_HISTORY_LOOKBACK", 12, 3)
         try:
-            async for message in self.app.get_chat_history(
+            history_messages = await self._get_recent_history(
                 chat.chat_id,
                 limit=history_limit,
-            ):
+                operation="读取等待回复基线消息",
+            )
+            for message in history_messages:
                 if message is None:
                     continue
                 if not self._message_matches_chat_thread(message, chat):
@@ -2538,8 +2604,11 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                     max_id = mid
                     # 历史按新到旧；找到自己最新一条即可停
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            self.log(
+                f"读取等待回复基线失败: {type(exc).__name__}: {safe_text_preview(exc, 80)}",
+                level="WARNING",
+            )
         return max_id
 
     async def _await_bot_reply(
@@ -2578,10 +2647,13 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             if remaining <= 0:
                 break
             try:
-                async for message in self.app.get_chat_history(
+                history_messages = await self._get_recent_history(
                     chat.chat_id,
                     limit=history_limit,
-                ):
+                    operation="等待 Bot 回复时读取历史",
+                    remaining_timeout=remaining,
+                )
+                for message in history_messages:
                     if self._message_matches_await_filter(
                         message,
                         chat,
@@ -2682,6 +2754,8 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                             before_click_state = await self._chat_state_snapshot(
                                 chat,
                                 history_limit=history_limit,
+                                remaining_timeout=timeout
+                                - (time.perf_counter() - start),
                             )
 
                         ok, matched = await self._click_keyboard_by_text_result(
@@ -2743,12 +2817,13 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                     if now_ts >= next_history_scan:
                         next_history_scan = now_ts + 1.5
                         try:
-                            history_messages = []
-                            async for message in self.app.get_chat_history(
+                            history_messages = await self._get_recent_history(
                                 chat.chat_id,
                                 limit=history_limit,
-                            ):
-                                history_messages.append(message)
+                                operation="查找最近消息按钮",
+                                remaining_timeout=timeout
+                                - (time.perf_counter() - start),
+                            )
 
                             for message in history_messages:
                                 if message is None:
@@ -2764,6 +2839,8 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                                     before_click_state = await self._chat_state_snapshot(
                                         chat,
                                         history_limit=history_limit,
+                                        remaining_timeout=timeout
+                                        - (time.perf_counter() - start),
                                     )
 
                                 ok, matched = await self._click_keyboard_by_text_result(
@@ -2877,7 +2954,12 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
             ):
                 try:
                     self.log("等待超时，尝试从最近消息回退处理当前步骤", level="WARNING")
-                    async for message in self.app.get_chat_history(chat.chat_id, limit=history_limit):
+                    history_messages = await self._get_recent_history(
+                        chat.chat_id,
+                        limit=history_limit,
+                        operation="等待超时后读取历史回退消息",
+                    )
+                    for message in history_messages:
                         self._log_received_target_message(message)
                         if isinstance(action, ClickKeyboardByTextAction):
                             ok = await self._click_keyboard_by_text(

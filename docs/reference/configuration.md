@@ -111,6 +111,9 @@ environment:
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | `SIGN_TASK_EXECUTION_TIMEOUT` | `300` | 单次任务执行超时（秒） |
+| `SIGN_TASK_DIALOG_FETCH_TIMEOUT` | `30` | 登录时拉取 Telegram 对话列表的单次超时（秒） |
+| `SIGN_TASK_HISTORY_FETCH_TIMEOUT` | `5` | 拉取最近聊天历史的单次超时（秒） |
+| `SIGN_TASK_MEMORY_CLEANUP_THRESHOLD_MB` | `256` | 任务结束后触发 GC 与 Linux allocator trim 的 RSS 阈值；0 表示禁用 |
 | `SIGN_TASK_ACCOUNT_COOLDOWN` | `5` | 同一账号两次执行间的冷却时间（秒） |
 | `SIGN_TASK_FLOW_RETRY_ATTEMPTS` | `1` | 按钮点击失败后重试整个流程的次数（默认不重试；设为 `>1` 时启用流程级重试） |
 | `SIGN_TASK_RETRY_BACKOFF_STEPS` | `0` | 流程重试时回退的步数（0 = 从失败步骤继续，不重发已完成的步骤） |

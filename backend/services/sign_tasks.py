@@ -3022,6 +3022,48 @@ class SignTaskService:
                     )
             finally:
                 self._active_tasks[task_key] = False
+                # Client、消息上下文和通知流程均已结束后，再尝试归还分配器高水位内存。
+                signer = None
+                try:
+                    cleanup_threshold_mb = max(
+                        float(
+                            os.getenv(
+                                "SIGN_TASK_MEMORY_CLEANUP_THRESHOLD_MB", "256"
+                            )
+                            or "256"
+                        ),
+                        0.0,
+                    )
+                except (TypeError, ValueError):
+                    cleanup_threshold_mb = 256.0
+                if cleanup_threshold_mb > 0:
+                    try:
+                        from backend.utils.memory_monitor import (
+                            release_process_memory,
+                        )
+
+                        release_record = release_process_memory(
+                            min_rss_mb=cleanup_threshold_mb
+                        )
+                        if release_record is not None:
+                            _service_logger.info(
+                                "任务后内存回收 [%s/%s] collected=%s trimmed=%s "
+                                "rss=%.1f->%.1fMB freed=%.1fMB",
+                                account_name,
+                                task_name,
+                                release_record.collected_objects,
+                                release_record.allocator_trimmed,
+                                release_record.rss_before_mb,
+                                release_record.rss_after_mb,
+                                release_record.freed_mb,
+                            )
+                    except Exception:
+                        _service_logger.warning(
+                            "任务后内存回收失败 [%s/%s]",
+                            account_name,
+                            task_name,
+                            exc_info=True,
+                        )
 
             # 延迟清理日志（同一 task_key 仅保留一个 cleanup 协程）
             old_cleanup_task = self._cleanup_tasks.get(task_key)

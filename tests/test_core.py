@@ -38,11 +38,36 @@ from tg_signer.core import (
     _CLIENT_ASYNC_LOCKS,
 )
 from tg_signer.config import SendTextAction, SendDiceAction, SignChatV3
+from tg_signer.core.runtime import _collect_async_items
 
 
 # ============================================================================
 # 辅助函数测试
 # ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_collect_async_items_returns_all_items():
+    async def items():
+        for value in (1, 2, 3):
+            yield value
+
+    assert await _collect_async_items(
+        items(), timeout=1, operation="读取测试消息"
+    ) == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_collect_async_items_times_out_with_operation_name():
+    async def blocked_items():
+        await asyncio.Event().wait()
+        if False:
+            yield None
+
+    with pytest.raises(TimeoutError, match="读取测试消息超过"):
+        await _collect_async_items(
+            blocked_items(), timeout=0.01, operation="读取测试消息"
+        )
 
 
 class TestGetNow:

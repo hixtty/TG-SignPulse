@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import gc
 import logging
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
@@ -62,6 +64,48 @@ class GCRecord:
     rss_after_mb: float
     freed_mb: float
     collected_objects: int
+    allocator_trimmed: bool = False
+
+
+def _malloc_trim() -> bool:
+    """Release free glibc arenas on Linux when the symbol is available."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        libc = ctypes.CDLL(None)
+        trim = getattr(libc, "malloc_trim", None)
+        if trim is None:
+            return False
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+        return bool(trim(0))
+    except Exception:
+        logger.debug("malloc_trim 不可用", exc_info=True)
+        return False
+
+
+def release_process_memory(
+    *,
+    min_rss_mb: float = 0.0,
+    process: Optional[psutil.Process] = None,
+) -> Optional[GCRecord]:
+    """Collect Python garbage and return free glibc arenas to the OS."""
+    target = process or psutil.Process()
+    rss_before_mb = target.memory_info().rss / (1024 * 1024)
+    if rss_before_mb < max(min_rss_mb, 0.0):
+        return None
+
+    collected = gc.collect()
+    allocator_trimmed = _malloc_trim()
+    rss_after_mb = target.memory_info().rss / (1024 * 1024)
+    return GCRecord(
+        timestamp=time.time(),
+        rss_before_mb=round(rss_before_mb, 2),
+        rss_after_mb=round(rss_after_mb, 2),
+        freed_mb=round(rss_before_mb - rss_after_mb, 2),
+        collected_objects=collected,
+        allocator_trimmed=allocator_trimmed,
+    )
 
 
 @dataclass
@@ -232,36 +276,31 @@ class MemoryMonitor:
     def _do_gc(self, snap_before: MemorySnapshot) -> GCRecord:
         """执行垃圾回收并记录结果"""
         rss_before_mb = snap_before.rss_mb
-        collected = gc.collect()
-        # GC 完成后重新采样
-        rss_after_bytes = self._process.memory_info().rss
-        rss_after_mb = rss_after_bytes / (1024 * 1024)
-        freed_mb = rss_before_mb - rss_after_mb
-
-        record = GCRecord(
-            timestamp=time.time(),
-            rss_before_mb=round(rss_before_mb, 2),
-            rss_after_mb=round(rss_after_mb, 2),
-            freed_mb=round(freed_mb, 2),
-            collected_objects=collected,
-        )
+        record = release_process_memory(process=self._process)
+        if record is None:  # min_rss_mb=0 时不会发生，仅用于类型收窄
+            raise RuntimeError("内存回收未执行")
+        rss_after_mb = record.rss_after_mb
+        freed_mb = record.freed_mb
+        collected = record.collected_objects
         self._gc_records.append(record)
         if len(self._gc_records) > self.max_history:
             self._gc_records = self._gc_records[-self.max_history :]
 
         if freed_mb > 0:
             logger.info(
-                "GC 完成：回收 %d 个对象，释放 %.2f MB（%.1f -> %.1f MB）",
+                "GC 完成：回收 %d 个对象，释放 %.2f MB（%.1f -> %.1f MB，allocator_trimmed=%s）",
                 collected,
                 freed_mb,
                 rss_before_mb,
                 rss_after_mb,
+                record.allocator_trimmed,
             )
         else:
             logger.debug(
-                "GC 完成：回收 %d 个对象，内存未显著下降（%.1f MB）",
+                "GC 完成：回收 %d 个对象，内存未显著下降（%.1f MB，allocator_trimmed=%s）",
                 collected,
                 rss_after_mb,
+                record.allocator_trimmed,
             )
 
         return record
