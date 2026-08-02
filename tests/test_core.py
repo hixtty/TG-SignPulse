@@ -64,7 +64,7 @@ async def test_collect_async_items_times_out_with_operation_name():
         if False:
             yield None
 
-    with pytest.raises(TimeoutError, match="读取测试消息超过"):
+    with pytest.raises(TimeoutError, match="读取测试消息 超过"):
         await _collect_async_items(
             blocked_items(), timeout=0.01, operation="读取测试消息"
         )
