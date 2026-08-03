@@ -433,9 +433,11 @@ class TelegramAccountsMixin:
         检测账号 session 是否可用。
 
         设计目标：
-        1. 复用共享 Client，不主动关闭正在运行中的任务连接。
-        2. 使用单次 get_me 探活，避免执行重操作。
+        1. 通过 Client 引用计数安全复用正在运行的连接。
+        2. 独占探活连接在检查结束后立即关闭，避免后台更新积压。
         3. 将“会话失效”与“临时网络错误”分开，前端可据此决定是否引导重新登录。
+
+        同一账号的检查与任务启动由账号锁串行化；Client 上下文负责连接引用计数。
         """
         from tg_signer.core import get_client
 
@@ -517,11 +519,8 @@ class TelegramAccountsMixin:
             }
 
         try:
-            # Reuse shared clients and avoid context-manager disconnect on each refresh.
             lock = get_account_lock(account_name)
-            async with lock:
-                if not getattr(client, "is_connected", False):
-                    await client.connect()
+            async with lock, client:
                 me = await asyncio.wait_for(client.get_me(), timeout=timeout_seconds)
             set_account_status(
                 account_name,
