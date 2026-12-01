@@ -22,7 +22,8 @@ dependencies = [
     # 生产钉死 v1，避免无 lockfile 时 pip 拉到 v2 导致运行差异
     # 业务已具备 pydantic_compat，后续升级可再放宽到 <3
     "pydantic>=1.10.26,<2",
-    "openai",
+    # 钉死 v2：openai 3.x 改用 httpx2，get_openai_client 传入的 httpx.Timeout 会抛 TypeError
+    "openai<3",
     "croniter",
     "json_repair",
     "typing-extensions",
