@@ -1986,7 +1986,9 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
         if not isinstance(message_date, datetime):
             return False
         if message_date.tzinfo is None:
-            message_date = message_date.replace(tzinfo=timezone.utc)
+            # Pyrogram 的 timestamp_to_datetime 返回无时区的本机时间，按本机时区解释；
+            # 若当作 UTC，本地 16:00 之后的消息会被算到次日，导致误判今日已完成
+            message_date = message_date.astimezone()
         task_tz = self._get_task_timezone()
         return message_date.astimezone(task_tz).date() == datetime.now(task_tz).date()
 
